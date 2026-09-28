@@ -140,7 +140,7 @@ export async function ensureAnalyticsTable(sql: Sql): Promise<void> {
   `
 }
 
-/** Fire-and-forget vriendelijk: fouten worden geslikt. */
+/** Schrijf event weg. Zonder ensure bij elke call (te zwaar op Vercel). */
 export async function trackAnalyticsEvent(
   input: AnalyticsEventInput,
 ): Promise<void> {
@@ -149,35 +149,59 @@ export async function trackAnalyticsEvent(
   const eventType = String(input.eventType || '').trim()
   if (!eventType || !isAllowedEventType(eventType)) return
 
+  const sql = neon(url)
+  const metaJson = JSON.stringify(input.meta ?? {})
+  const values = {
+    eventType,
+    productId: input.productId?.trim() || null,
+    productNaam: input.productNaam?.trim() || null,
+    montagetype: input.montagetype?.trim() || null,
+    kleur: input.kleur?.trim() || null,
+    beslagKleur: input.beslagKleur?.trim() || null,
+    bron: input.bron?.trim() || null,
+    prijsindicatie: input.prijsindicatie ?? null,
+    fromCache: input.fromCache ?? null,
+    isRetry: input.isRetry ?? null,
+    isMock: input.isMock ?? null,
+    errorMessage: input.errorMessage?.trim()?.slice(0, 500) || null,
+    sessionId: input.sessionId?.trim()?.slice(0, 80) || null,
+    ipHash: hashIp(input.ip),
+    metaJson,
+  }
+
+  const insert = () => sql`
+    INSERT INTO analytics_events (
+      event_type, product_id, product_naam, montagetype, kleur, beslag_kleur,
+      bron, prijsindicatie, from_cache, is_retry, is_mock, error_message,
+      session_id, ip_hash, meta
+    ) VALUES (
+      ${values.eventType},
+      ${values.productId},
+      ${values.productNaam},
+      ${values.montagetype},
+      ${values.kleur},
+      ${values.beslagKleur},
+      ${values.bron},
+      ${values.prijsindicatie},
+      ${values.fromCache},
+      ${values.isRetry},
+      ${values.isMock},
+      ${values.errorMessage},
+      ${values.sessionId},
+      ${values.ipHash},
+      ${values.metaJson}
+    )
+  `
+
   try {
-    const sql = neon(url)
-    await ensureAnalyticsTable(sql)
-    const metaJson = JSON.stringify(input.meta ?? {})
-    await sql`
-      INSERT INTO analytics_events (
-        event_type, product_id, product_naam, montagetype, kleur, beslag_kleur,
-        bron, prijsindicatie, from_cache, is_retry, is_mock, error_message,
-        session_id, ip_hash, meta
-      ) VALUES (
-        ${eventType},
-        ${input.productId?.trim() || null},
-        ${input.productNaam?.trim() || null},
-        ${input.montagetype?.trim() || null},
-        ${input.kleur?.trim() || null},
-        ${input.beslagKleur?.trim() || null},
-        ${input.bron?.trim() || null},
-        ${input.prijsindicatie ?? null},
-        ${input.fromCache ?? null},
-        ${input.isRetry ?? null},
-        ${input.isMock ?? null},
-        ${input.errorMessage?.trim()?.slice(0, 500) || null},
-        ${input.sessionId?.trim()?.slice(0, 80) || null},
-        ${hashIp(input.ip)},
-        ${metaJson}
-      )
-    `
+    await insert()
   } catch (err) {
-    console.error('[analytics] track failed', err)
+    try {
+      await ensureAnalyticsTable(sql)
+      await insert()
+    } catch (err2) {
+      console.error('[analytics] track failed', err2 ?? err)
+    }
   }
 }
 
@@ -298,21 +322,22 @@ export async function fetchStatsOverview(
       ORDER BY 1 ASC
     `,
     sql`
-      SELECT event_type, COUNT(*)::int AS count
+      SELECT
+        COUNT(DISTINCT session_id) FILTER (WHERE event_type = 'session_start')::int AS session_start,
+        COUNT(DISTINCT session_id) FILTER (WHERE event_type = 'page_view')::int AS page_view,
+        COUNT(DISTINCT session_id) FILTER (WHERE event_type = 'foto_uploaded')::int AS foto_uploaded,
+        COUNT(DISTINCT session_id) FILTER (WHERE event_type = 'montagetype_selected')::int AS montagetype_selected,
+        COUNT(DISTINCT session_id) FILTER (WHERE event_type = 'product_selected')::int AS product_selected,
+        COUNT(DISTINCT session_id) FILTER (
+          WHERE event_type IN ('generate_success', 'generate_cache_hit')
+            AND COALESCE(is_mock, false) = false
+        )::int AS visualisatie,
+        COUNT(DISTINCT session_id) FILTER (
+          WHERE event_type IN ('mail_sent', 'offerte_requested')
+        )::int AS lead
       FROM analytics_events
       WHERE created_at >= ${fromIso}
-        AND event_type IN (
-          'session_start',
-          'page_view',
-          'foto_uploaded',
-          'montagetype_selected',
-          'product_selected',
-          'generate_success',
-          'generate_cache_hit',
-          'mail_sent',
-          'offerte_requested'
-        )
-      GROUP BY event_type
+        AND session_id IS NOT NULL
     `,
     sql`
       SELECT
@@ -321,7 +346,7 @@ export async function fetchStatsOverview(
         COUNT(*)::int AS count
       FROM analytics_events
       WHERE created_at >= ${fromIso}
-        AND event_type IN ('generate_success', 'generate_cache_hit', 'product_selected')
+        AND event_type IN ('generate_success', 'generate_cache_hit')
         AND COALESCE(is_mock, false) = false
       GROUP BY 1, 2
       ORDER BY count DESC
@@ -331,7 +356,8 @@ export async function fetchStatsOverview(
       SELECT COALESCE(NULLIF(kleur, ''), 'Onbekend') AS naam, COUNT(*)::int AS count
       FROM analytics_events
       WHERE created_at >= ${fromIso}
-        AND event_type IN ('generate_success', 'generate_cache_hit', 'kleur_selected')
+        AND event_type IN ('generate_success', 'generate_cache_hit')
+        AND COALESCE(is_mock, false) = false
         AND kleur IS NOT NULL
       GROUP BY 1
       ORDER BY count DESC
@@ -341,7 +367,8 @@ export async function fetchStatsOverview(
       SELECT COALESCE(NULLIF(montagetype, ''), 'onbekend') AS id, COUNT(*)::int AS count
       FROM analytics_events
       WHERE created_at >= ${fromIso}
-        AND event_type IN ('generate_success', 'generate_cache_hit', 'montagetype_selected')
+        AND event_type IN ('generate_success', 'generate_cache_hit')
+        AND COALESCE(is_mock, false) = false
         AND montagetype IS NOT NULL
       GROUP BY 1
       ORDER BY count DESC
@@ -352,7 +379,8 @@ export async function fetchStatsOverview(
       FROM analytics_events
       WHERE created_at >= ${fromIso}
         AND beslag_kleur IS NOT NULL
-        AND event_type IN ('generate_success', 'generate_cache_hit', 'beslag_selected')
+        AND event_type IN ('generate_success', 'generate_cache_hit')
+        AND COALESCE(is_mock, false) = false
       GROUP BY 1
       ORDER BY count DESC
       LIMIT 10
@@ -413,18 +441,17 @@ export async function fetchStatsOverview(
 
   const daily = emptyDaily(safeDays, to).map((row) => dailyMap.get(row.date) ?? row)
 
-  const funnelCounts = new Map(
-    (funnelRows as Array<{ event_type: string; count: number }>).map((r) => [
-      r.event_type,
-      n(r.count),
-    ]),
-  )
-  const vizFunnel =
-    (funnelCounts.get('generate_success') ?? 0) +
-    (funnelCounts.get('generate_cache_hit') ?? 0)
-  const leadFunnel =
-    (funnelCounts.get('mail_sent') ?? 0) +
-    (funnelCounts.get('offerte_requested') ?? 0)
+  const funnelRow = (
+    funnelRows as Array<{
+      session_start: string | number | null
+      page_view: string | number | null
+      foto_uploaded: string | number | null
+      montagetype_selected: string | number | null
+      product_selected: string | number | null
+      visualisatie: string | number | null
+      lead: string | number | null
+    }>
+  )[0]
 
   return {
     range: { days: safeDays, from: isoDay(from), to: isoDay(to) },
@@ -445,30 +472,38 @@ export async function fetchStatsOverview(
       {
         step: 'session_start',
         label: 'Sessie gestart',
-        count: funnelCounts.get('session_start') ?? 0,
+        count: n(funnelRow?.session_start),
       },
       {
         step: 'page_view',
         label: 'Pagina bekeken',
-        count: funnelCounts.get('page_view') ?? 0,
+        count: n(funnelRow?.page_view),
       },
       {
         step: 'foto_uploaded',
         label: 'Foto geüpload',
-        count: funnelCounts.get('foto_uploaded') ?? 0,
+        count: n(funnelRow?.foto_uploaded),
       },
       {
         step: 'montagetype_selected',
         label: 'Montagetype',
-        count: funnelCounts.get('montagetype_selected') ?? 0,
+        count: n(funnelRow?.montagetype_selected),
       },
       {
         step: 'product_selected',
         label: 'Product gekozen',
-        count: funnelCounts.get('product_selected') ?? 0,
+        count: n(funnelRow?.product_selected),
       },
-      { step: 'visualisatie', label: 'Visualisatie', count: vizFunnel },
-      { step: 'lead', label: 'Mail / offerte', count: leadFunnel },
+      {
+        step: 'visualisatie',
+        label: 'Visualisatie',
+        count: n(funnelRow?.visualisatie),
+      },
+      {
+        step: 'lead',
+        label: 'Mail / offerte',
+        count: n(funnelRow?.lead),
+      },
     ],
     topProducts: (
       productRows as Array<{ id: string; naam: string; count: number }>
@@ -536,6 +571,27 @@ function clientIp(req: VercelRequest): string {
   return req.socket?.remoteAddress ?? 'unknown'
 }
 
+function parseRequestBody(req: VercelRequest): Record<string, unknown> {
+  const raw = req.body
+  if (raw == null || raw === '') return {}
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as Record<string, unknown>
+    } catch {
+      return {}
+    }
+  }
+  if (Buffer.isBuffer(raw)) {
+    try {
+      return JSON.parse(raw.toString('utf8')) as Record<string, unknown>
+    } catch {
+      return {}
+    }
+  }
+  if (typeof raw === 'object') return raw as Record<string, unknown>
+  return {}
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (req.method === 'OPTIONS') {
@@ -558,7 +614,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'POST') {
-      const body = (req.body ?? {}) as {
+      const body = parseRequestBody(req) as {
         eventType?: string
         productId?: string
         productNaam?: string
@@ -581,7 +637,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return
       }
 
-      void trackAnalyticsEvent({
+      // Belangrijk: await — anders freest Vercel vóór de DB-insert klaar is.
+      await trackAnalyticsEvent({
         eventType,
         productId: body.productId,
         productNaam: body.productNaam,

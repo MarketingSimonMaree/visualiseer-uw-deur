@@ -125,7 +125,8 @@ export function AdminStatsTab() {
             <span className="gold">Statistieken</span>
           </h1>
           <p className="mt-1 text-[var(--colorDarkGray)]">
-            Overzicht van gebruik, visualisaties en leads
+            Live metingen vanaf het moment dat tracking stabiel draait (geen
+            historische bezoeken vóór die tijd). Funnel = unieke sessies per stap.
             {data ? ` · ${data.range.from} t/m ${data.range.to}` : ''}
           </p>
         </div>
@@ -231,22 +232,33 @@ export function AdminStatsTab() {
               </ResponsiveContainer>
             </ChartCard>
 
-            <ChartCard title="Funnel">
+            <ChartCard title="Funnel (unieke sessies)">
               <div className="flex h-full flex-col justify-center gap-3">
-                {data.funnel.map((step) => {
-                  const pct = Math.round((step.count / funnelMax) * 100)
+                {data.funnel.map((step, index) => {
+                  const base = data.funnel[0]?.count || funnelMax
+                  const pctOfStart =
+                    base > 0 ? Math.round((step.count / base) * 100) : 0
+                  const prev = index > 0 ? data.funnel[index - 1]!.count : null
+                  const drop =
+                    prev != null && prev > 0
+                      ? Math.round((step.count / prev) * 100)
+                      : null
                   return (
                     <div key={step.step}>
                       <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
                         <span className="font-medium">{step.label}</span>
                         <span className="text-[var(--colorDarkGray)]">
                           {step.count}
+                          <span className="ml-2 text-xs">
+                            {pctOfStart}% start
+                            {drop != null ? ` · ${drop}% vorige` : ''}
+                          </span>
                         </span>
                       </div>
                       <div className="h-2.5 overflow-hidden rounded-full bg-[var(--colorGray)]">
                         <div
                           className="h-full rounded-full bg-[var(--colorPrimary)] transition-all"
-                          style={{ width: `${pct}%` }}
+                          style={{ width: `${pctOfStart}%` }}
                         />
                       </div>
                     </div>

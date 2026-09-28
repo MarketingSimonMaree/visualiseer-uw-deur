@@ -55,18 +55,13 @@ export type TrackPayload = {
   meta?: Record<string, unknown>
 }
 
-/** Fire-and-forget; faalt stil. */
+/** Fire-and-forget; faalt stil. Prefer fetch (betrouwbaarder body op Vercel). */
 export function trackEvent(payload: TrackPayload): void {
   try {
     const body = JSON.stringify({
       ...payload,
       sessionId: getAnalyticsSessionId(),
     })
-    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
-      const blob = new Blob([body], { type: 'application/json' })
-      const ok = navigator.sendBeacon('/api/analytics', blob)
-      if (ok) return
-    }
     void fetch('/api/analytics', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
