@@ -39,6 +39,7 @@ import {
   productMontagetypes,
   resolveMontagetypeForProduct,
 } from './lib/deepLink'
+import { applyHomeSeo, applyProductSeo } from './lib/seo'
 import type {
   AppStep,
   GeneratieResultaat,
@@ -168,6 +169,17 @@ export default function App() {
   }, [montagetypeOpties, producten, productLocked, product])
 
   const actief = geschiedenis.find((g) => g.id === actiefId) ?? null
+
+  useEffect(() => {
+    if (productLocked && product) {
+      applyProductSeo(product)
+      return
+    }
+    applyHomeSeo({
+      title: situatieTekst?.seoTitle,
+      description: situatieTekst?.seoDescription,
+    })
+  }, [product, productLocked, situatieTekst])
 
   useEffect(() => {
     let cancelled = false

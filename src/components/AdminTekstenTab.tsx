@@ -117,6 +117,54 @@ export function AdminTekstenTab({ initial, onSaved, onError }: Props) {
           />
         </Field>
 
+        <h2 className="mt-8 text-base font-semibold">Homepage SEO</h2>
+        <p className="mt-1 text-sm text-[var(--colorDarkGray)]">
+          Meta + accordion onder de foto-upload (pagina blijft kort).
+        </p>
+        <Field label="SEO-titel (homepage)">
+          <input
+            className="field-input w-full"
+            value={form.seoTitle ?? ''}
+            onChange={(e) => setForm({ ...form, seoTitle: e.target.value })}
+          />
+        </Field>
+        <Field label="SEO-beschrijving (homepage)">
+          <textarea
+            className="field-input min-h-24 w-full"
+            value={form.seoDescription ?? ''}
+            onChange={(e) =>
+              setForm({ ...form, seoDescription: e.target.value })
+            }
+          />
+        </Field>
+        <Field label="SEO-accordion (JSON: [{titel,inhoud}, …])">
+          <textarea
+            className="field-input min-h-40 w-full font-mono text-xs"
+            value={JSON.stringify(form.seoAccordion ?? [], null, 2)}
+            onChange={(e) => {
+              try {
+                const parsed = JSON.parse(e.target.value || '[]') as unknown
+                if (!Array.isArray(parsed)) return
+                setForm({
+                  ...form,
+                  seoAccordion: parsed.map((item) => {
+                    const row =
+                      item && typeof item === 'object'
+                        ? (item as Record<string, unknown>)
+                        : {}
+                    return {
+                      titel: String(row.titel ?? ''),
+                      inhoud: String(row.inhoud ?? ''),
+                    }
+                  }),
+                })
+              } catch {
+                // typen middenin
+              }
+            }}
+          />
+        </Field>
+
         <button
           type="submit"
           className="btn btn-primary mt-6"

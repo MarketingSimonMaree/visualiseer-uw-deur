@@ -4,6 +4,11 @@ import { createHmac, timingSafeEqual } from 'crypto'
 
 export const config = { maxDuration: 30 }
 
+type SeoAccordionItem = {
+  titel: string
+  inhoud: string
+}
+
 type SituatieTekst = {
   titelGold: string
   titel: string
@@ -11,6 +16,9 @@ type SituatieTekst = {
   tips: string[]
   tipsExtraTitel: string
   tipsExtra: string[]
+  seoTitle: string
+  seoDescription: string
+  seoAccordion: SeoAccordionItem[]
 }
 
 const DEFAULT_SITUATIE: SituatieTekst = {
@@ -27,6 +35,31 @@ const DEFAULT_SITUATIE: SituatieTekst = {
   tipsExtra: [
     'Zorg dat de deur gesloten is',
     'Maak de foto bij voldoende licht en zonder obstakels',
+  ],
+  seoTitle: 'Deurvisualisator — Simon Maree',
+  seoDescription:
+    'Visualiseer uw nieuwe deur in uw eigen deuropening. Upload een foto, kies een model en kleur, en zie direct hoe het resultaat eruitziet — Deurenspecialist Simon Maree.',
+  seoAccordion: [
+    {
+      titel: 'Hoe werkt de deurvisualisator?',
+      inhoud:
+        'U uploadt een foto van uw huidige deuropening, kiest een deurmodel en kleur, en onze visualisatie toont hoe de nieuwe deur in uw woning past. Handig om thuis of in overleg met onze adviseurs een keuze te maken.',
+    },
+    {
+      titel: 'Binnen- en buitendeuren visualiseren',
+      inhoud:
+        'U kunt binnendeuren, voordeuren, tuindeuren, taatsdeuren en schuifdeuren visualiseren. Kies het montagetype dat bij uw situatie past: in bestaand kozijn of met nieuw kozijn.',
+    },
+    {
+      titel: 'Verschil met de productpagina op simonmaree.nl',
+      inhoud:
+        'Op simonmaree.nl vindt u specificaties en collecties. Deze visualisator laat zien hoe dat model in úw deuropening oogt. Beide vullen elkaar aan; voor offerte en montage helpen onze showrooms u verder.',
+    },
+    {
+      titel: 'Veelgestelde vragen',
+      inhoud:
+        'Werkt het met mijn foto? Ja, graag recht van voren met deur en kozijn in beeld. Is de visualisatie exact de echte kleur? Het is een sterke preview; showroomstaaltjes blijven leidend. Wat is de volgende stap? Bewaar of mail het resultaat en vraag een prijsindicatie of showroomafspraak aan.',
+    },
   ],
 }
 
@@ -75,6 +108,17 @@ function parseSituatie(raw: unknown): SituatieTekst {
   const tipsExtra = Array.isArray(o.tipsExtra)
     ? o.tipsExtra.map(String).filter(Boolean)
     : []
+  const accordionRaw = Array.isArray(o.seoAccordion) ? o.seoAccordion : []
+  const seoAccordion = accordionRaw
+    .map((item) => {
+      const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+      return {
+        titel: String(row.titel ?? '').trim(),
+        inhoud: String(row.inhoud ?? '').trim(),
+      }
+    })
+    .filter((item) => item.titel && item.inhoud)
+
   return {
     titelGold: String(o.titelGold ?? DEFAULT_SITUATIE.titelGold),
     titel: String(o.titel ?? DEFAULT_SITUATIE.titel),
@@ -82,6 +126,11 @@ function parseSituatie(raw: unknown): SituatieTekst {
     tips: tips.length ? tips : DEFAULT_SITUATIE.tips,
     tipsExtraTitel: String(o.tipsExtraTitel ?? DEFAULT_SITUATIE.tipsExtraTitel),
     tipsExtra: tipsExtra.length ? tipsExtra : DEFAULT_SITUATIE.tipsExtra,
+    seoTitle: String(o.seoTitle ?? DEFAULT_SITUATIE.seoTitle).trim() || DEFAULT_SITUATIE.seoTitle,
+    seoDescription:
+      String(o.seoDescription ?? DEFAULT_SITUATIE.seoDescription).trim() ||
+      DEFAULT_SITUATIE.seoDescription,
+    seoAccordion: seoAccordion.length ? seoAccordion : DEFAULT_SITUATIE.seoAccordion,
   }
 }
 
@@ -209,15 +258,88 @@ function resourceOf(req: VercelRequest): string {
   if (Array.isArray(q) && q[0]) return String(q[0]).trim().toLowerCase()
   // Fallback via rewrite / path
   const url = typeof req.url === 'string' ? req.url : ''
+  if (url.includes('sitemap')) return 'sitemap'
+  if (url.includes('robots')) return 'robots'
   if (url.includes('admin-teksten') || url.includes('teksten')) return 'teksten'
   if (url.includes('admin-filters') || url.includes('filters')) return 'filters'
   return 'content'
+}
+
+const VISUALISEER_PUBLIC =
+  (process.env.VISUALISEER_URL || 'https://visualiseer.simonmaree.nl').replace(/\/$/, '')
+
+function productSeoUrl(id: string) {
+  return `${VISUALISEER_PUBLIC}/?product=${encodeURIComponent(id)}`
 }
 
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const resource = resourceOf(req)
   const databaseUrl = process.env.DATABASE_URL?.trim()
+
+  // robots.txt (publiek)
+  if (resource === 'robots') {
+    if (req.method !== 'GET') {
+      res.status(405).json({ error: 'Method not allowed' })
+      return
+    }
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      `Sitemap: ${VISUALISEER_PUBLIC}/sitemap.xml`,
+      '',
+    ].join('\n')
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+    res.status(200).send(body)
+    return
+  }
+
+  // sitemap.xml (publiek) — canonical blijft ?product=
+  if (resource === 'sitemap') {
+    if (req.method !== 'GET') {
+      res.status(405).json({ error: 'Method not allowed' })
+      return
+    }
+    const urls: Array<{ loc: string; lastmod?: string }> = [
+      { loc: `${VISUALISEER_PUBLIC}/` },
+    ]
+    if (databaseUrl) {
+      try {
+        const sql = neon(databaseUrl)
+        const rows = await sql`
+          SELECT id, updated_at
+          FROM producten
+          WHERE actief = true
+          ORDER BY collectie ASC, naam ASC
+        `
+        for (const row of rows as Array<{ id: string; updated_at: string | Date | null }>) {
+          const lastmod = row.updated_at
+            ? new Date(row.updated_at).toISOString().slice(0, 10)
+            : undefined
+          urls.push({ loc: productSeoUrl(row.id), lastmod })
+        }
+      } catch (err) {
+        console.error('[api/site sitemap]', err)
+      }
+    }
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls.map((item) => {
+        const parts = ['  <url>', `    <loc>${item.loc.replace(/&/g, '&amp;')}</loc>`]
+        if (item.lastmod) parts.push(`    <lastmod>${item.lastmod}</lastmod>`)
+        parts.push('  </url>')
+        return parts.join('\n')
+      }),
+      '</urlset>',
+      '',
+    ].join('\n')
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8')
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600')
+    res.status(200).send(xml)
+    return
+  }
 
   // Publieke content (geen auth)
   if (resource === 'content') {

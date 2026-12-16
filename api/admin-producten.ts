@@ -110,6 +110,11 @@ function mapAdmin(row: DbRow) {
     agentExtra: row.agent_extra ?? '',
     actief: row.actief !== false,
     updatedAt: row.updated_at ? String(row.updated_at) : null,
+    seoTitle: row.seo_title ?? '',
+    seoDescription: row.seo_description ?? '',
+    seoH1: row.seo_h1 ?? '',
+    seoBody: row.seo_body ?? '',
+    seoFaq: parseFaq(row.seo_faq),
   }
 }
 
@@ -517,6 +522,32 @@ async function runSitemapConceptImport(sql: Sql) {
 }
 
 
+
+async function ensureProductSeoColumns(sql: ReturnType<typeof neon>) {
+  await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_title TEXT`
+  await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_description TEXT`
+  await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_h1 TEXT`
+  await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_body TEXT`
+  await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_faq JSONB NOT NULL DEFAULT '[]'::jsonb`
+}
+
+function parseFaq(value: unknown): Array<{ vraag: string; antwoord: string }> {
+  let raw: unknown = value
+  if (typeof value === 'string') {
+    try { raw = JSON.parse(value) } catch { raw = [] }
+  }
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((item) => {
+      const row = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+      return {
+        vraag: String(row.vraag ?? '').trim(),
+        antwoord: String(row.antwoord ?? '').trim(),
+      }
+    })
+    .filter((item) => item.vraag && item.antwoord)
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const databaseUrl = process.env.DATABASE_URL
   if (!databaseUrl) {
@@ -525,6 +556,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const sql = neon(databaseUrl)
+  await ensureProductSeoColumns(sql)
   const queryAction = String(
     (Array.isArray(req.query?.action) ? req.query.action[0] : req.query?.action) || '',
   ).trim()
@@ -582,7 +614,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const rows = await sql`
         SELECT id, naam, afbeelding_url, pagina_url, montagetype, montagetypes,
                materiaal, collectie, kleuren, kleur_ids, beslag_id, agent_extra,
-               actief, updated_at
+               actief, updated_at, seo_title, seo_description, seo_h1, seo_body, seo_faq
         FROM producten WHERE id = ${result.id} LIMIT 1
       `
       res.status(200).json({
@@ -612,7 +644,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const rows = await sql`
         SELECT id, naam, afbeelding_url, pagina_url, montagetype, montagetypes,
                materiaal, collectie, kleuren, kleur_ids, beslag_id, agent_extra,
-               actief, updated_at
+               actief, updated_at, seo_title, seo_description, seo_h1, seo_body, seo_faq
         FROM producten
         ORDER BY actief DESC, collectie ASC, naam ASC
       `
@@ -653,6 +685,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         body.beslagId = body.beslagId ?? mapped.beslagId
         body.agentExtra = body.agentExtra ?? mapped.agentExtra
         body.actief = body.actief ?? mapped.actief
+        body.seoTitle = body.seoTitle ?? mapped.seoTitle
+        body.seoDescription = body.seoDescription ?? mapped.seoDescription
+        body.seoH1 = body.seoH1 ?? mapped.seoH1
+        body.seoBody = body.seoBody ?? mapped.seoBody
+        body.seoFaq = body.seoFaq ?? mapped.seoFaq
       }
 
       const naam = String(body.naam ?? '').trim()
@@ -686,17 +723,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const agentExtra = String(body.agentExtra ?? '')
       const actief = body.actief !== false
       const primary = montagetypes[0]!
+      const seoTitle = String(body.seoTitle ?? '').trim()
+      const seoDescription = String(body.seoDescription ?? '').trim()
+      const seoH1 = String(body.seoH1 ?? '').trim()
+      const seoBody = String(body.seoBody ?? '').trim()
+      const seoFaq = parseFaq(body.seoFaq)
 
       await sql`
         INSERT INTO producten (
           id, naam, afbeelding_url, pagina_url,
           montagetype, montagetypes, materiaal, collectie, kleuren, kleur_ids,
-          beslag_id, agent_extra, actief, updated_at
+          beslag_id, agent_extra, actief, updated_at,
+          seo_title, seo_description, seo_h1, seo_body, seo_faq
         ) VALUES (
           ${id}, ${naam}, ${afbeeldingUrl}, ${paginaUrl},
           ${primary}, ${JSON.stringify(montagetypes)}::jsonb, ${materiaal}, ${collectie},
           ${JSON.stringify(kleurIds)}::jsonb, ${JSON.stringify(kleurIds)}::jsonb,
-          ${beslagId}, ${agentExtra}, ${actief}, now()
+          ${beslagId}, ${agentExtra}, ${actief}, now(),
+          ${seoTitle || null}, ${seoDescription || null}, ${seoH1 || null}, ${seoBody || null},
+          ${JSON.stringify(seoFaq)}::jsonb
         )
         ON CONFLICT (id) DO UPDATE SET
           naam = EXCLUDED.naam,
@@ -711,13 +756,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           beslag_id = EXCLUDED.beslag_id,
           agent_extra = EXCLUDED.agent_extra,
           actief = EXCLUDED.actief,
+          seo_title = EXCLUDED.seo_title,
+          seo_description = EXCLUDED.seo_description,
+          seo_h1 = EXCLUDED.seo_h1,
+          seo_body = EXCLUDED.seo_body,
+          seo_faq = EXCLUDED.seo_faq,
           updated_at = now()
       `
 
       const rows = await sql`
         SELECT id, naam, afbeelding_url, pagina_url, montagetype, montagetypes,
                materiaal, collectie, kleuren, kleur_ids, beslag_id, agent_extra,
-               actief, updated_at
+               actief, updated_at, seo_title, seo_description, seo_h1, seo_body, seo_faq
         FROM producten WHERE id = ${id} LIMIT 1
       `
       res.status(200).json({ product: mapAdmin((rows as DbRow[])[0]!) })

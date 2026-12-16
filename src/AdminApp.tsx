@@ -78,6 +78,10 @@ const DEFAULT_SITUATIE: SituatieTekst = {
     'Zorg dat de deur gesloten is',
     'Maak de foto bij voldoende licht en zonder obstakels',
   ],
+  seoTitle: 'Deurvisualisator — Simon Maree',
+  seoDescription:
+    'Visualiseer uw nieuwe deur in uw eigen deuropening. Upload een foto, kies een model en kleur — Deurenspecialist Simon Maree.',
+  seoAccordion: [],
 }
 
 const MATERIALEN: Materiaal[] = ['hout', 'staal', 'aluminium']
@@ -94,6 +98,11 @@ const emptyForm = (): ProductInput => ({
   beslagId: null,
   agentExtra: '',
   actief: true,
+  seoTitle: '',
+  seoDescription: '',
+  seoH1: '',
+  seoBody: '',
+  seoFaq: [],
 })
 
 export default function AdminApp() {
@@ -392,6 +401,11 @@ export default function AdminApp() {
       beslagId: p.beslagId ?? null,
       agentExtra: p.agentExtra ?? '',
       actief: p.actief,
+      seoTitle: p.seoTitle ?? '',
+      seoDescription: p.seoDescription ?? '',
+      seoH1: p.seoH1 ?? '',
+      seoBody: p.seoBody ?? '',
+      seoFaq: p.seoFaq ?? [],
     })
   }
 
@@ -419,6 +433,11 @@ export default function AdminApp() {
       beslagId: p.beslagId ?? null,
       agentExtra: p.agentExtra ?? '',
       actief: true,
+      seoTitle: p.seoTitle ?? '',
+      seoDescription: p.seoDescription ?? '',
+      seoH1: p.seoH1 ?? '',
+      seoBody: p.seoBody ?? '',
+      seoFaq: p.seoFaq ?? [],
     })
   }
 
@@ -1422,6 +1441,80 @@ export default function AdminApp() {
                 placeholder="Bijv. altijd mat zwarte trekstang, geen deurkruk…"
               />
             </Field>
+            <fieldset className="mt-6 rounded-lg border border-[var(--colorBorder)] p-3">
+              <legend className="px-1 text-sm font-semibold">SEO (Google)</legend>
+              <p className="mb-2 text-xs font-normal text-[var(--colorDarkGray)]">
+                Leeg laten = automatische titel/beschrijving. Canonical blijft{' '}
+                <code>/?product={editing.id || '…'}</code>.
+              </p>
+              <Field label="SEO-titel">
+                <input
+                  value={editing.seoTitle ?? ''}
+                  onChange={(e) =>
+                    setEditing({ ...editing, seoTitle: e.target.value })
+                  }
+                  className="field-input"
+                  placeholder={`${editing.naam || 'Model'} visualiseren in uw woning | Simon Maree`}
+                />
+              </Field>
+              <Field label="SEO-beschrijving">
+                <textarea
+                  rows={3}
+                  value={editing.seoDescription ?? ''}
+                  onChange={(e) =>
+                    setEditing({ ...editing, seoDescription: e.target.value })
+                  }
+                  className="field-input"
+                />
+              </Field>
+              <Field label="SEO H1">
+                <input
+                  value={editing.seoH1 ?? ''}
+                  onChange={(e) =>
+                    setEditing({ ...editing, seoH1: e.target.value })
+                  }
+                  className="field-input"
+                />
+              </Field>
+              <Field label="SEO-tekst (accordion)">
+                <textarea
+                  rows={4}
+                  value={editing.seoBody ?? ''}
+                  onChange={(e) =>
+                    setEditing({ ...editing, seoBody: e.target.value })
+                  }
+                  className="field-input"
+                />
+              </Field>
+              <Field label="FAQ (JSON: [{vraag,antwoord}, …])">
+                <textarea
+                  rows={5}
+                  value={JSON.stringify(editing.seoFaq ?? [], null, 2)}
+                  onChange={(e) => {
+                    try {
+                      const parsed = JSON.parse(e.target.value || '[]') as unknown
+                      if (!Array.isArray(parsed)) return
+                      setEditing({
+                        ...editing,
+                        seoFaq: parsed.map((item) => {
+                          const row =
+                            item && typeof item === 'object'
+                              ? (item as Record<string, unknown>)
+                              : {}
+                          return {
+                            vraag: String(row.vraag ?? ''),
+                            antwoord: String(row.antwoord ?? ''),
+                          }
+                        }),
+                      })
+                    } catch {
+                      // typen middenin
+                    }
+                  }}
+                  className="field-input font-mono text-xs"
+                />
+              </Field>
+            </fieldset>
             <label className="mt-4 flex items-center gap-2 text-sm">
               <input
                 type="checkbox"

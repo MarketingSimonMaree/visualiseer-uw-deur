@@ -13,6 +13,11 @@ export type AdminProduct = Product & {
   kleurIds: string[]
   beslagId?: string | null
   agentExtra?: string
+  seoTitle?: string
+  seoDescription?: string
+  seoH1?: string
+  seoBody?: string
+  seoFaq?: Array<{ vraag: string; antwoord: string }>
 }
 
 export type ProductInput = {
@@ -27,6 +32,11 @@ export type ProductInput = {
   beslagId?: string | null
   agentExtra?: string
   actief?: boolean
+  seoTitle?: string
+  seoDescription?: string
+  seoH1?: string
+  seoBody?: string
+  seoFaq?: Array<{ vraag: string; antwoord: string }>
 }
 
 export type AdminBeslag = {
@@ -339,6 +349,11 @@ export async function patchAdminMailTemplate(
   return data.template
 }
 
+export type SeoAccordionItem = {
+  titel: string
+  inhoud: string
+}
+
 export type SituatieTekst = {
   titelGold: string
   titel: string
@@ -346,6 +361,9 @@ export type SituatieTekst = {
   tips: string[]
   tipsExtraTitel: string
   tipsExtra: string[]
+  seoTitle?: string
+  seoDescription?: string
+  seoAccordion?: SeoAccordionItem[]
 }
 
 export type CatalogusFilter = {

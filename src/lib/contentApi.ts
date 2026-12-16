@@ -33,9 +33,24 @@ const FALLBACK_SITUATIE: SituatieTekst = {
     'Zorg dat de deur gesloten is',
     'Maak de foto bij voldoende licht en zonder obstakels',
   ],
+  seoTitle: 'Deurvisualisator — Simon Maree',
+  seoDescription:
+    'Visualiseer uw nieuwe deur in uw eigen deuropening. Upload een foto, kies een model en kleur — Deurenspecialist Simon Maree.',
+  seoAccordion: [
+    {
+      titel: 'Hoe werkt de deurvisualisator?',
+      inhoud:
+        'U uploadt een foto van uw huidige deuropening, kiest een deurmodel en kleur, en ziet hoe de nieuwe deur in uw woning past.',
+    },
+    {
+      titel: 'Binnen- en buitendeuren visualiseren',
+      inhoud:
+        'Visualiseer binnendeuren, voordeuren, tuindeuren, taats- en schuifdeuren — in bestaand kozijn of met nieuw kozijn.',
+    },
+  ],
 }
 
-const CONTENT_CACHE_KEY = 'sm-viz-site-content-v1'
+const CONTENT_CACHE_KEY = 'sm-viz-site-content-v2'
 
 function normalizeContent(data: Partial<SiteContent> | null | undefined): SiteContent {
   return {

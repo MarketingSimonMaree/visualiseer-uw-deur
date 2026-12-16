@@ -13,6 +13,11 @@ type DbProduct = {
   collectie: string
   kleuren: unknown
   kleur_ids: unknown
+  seo_title?: string | null
+  seo_description?: string | null
+  seo_h1?: string | null
+  seo_body?: string | null
+  seo_faq?: unknown
 }
 
 type DbKleur = {
@@ -36,6 +41,30 @@ function parseArray(value: unknown): string[] {
   return []
 }
 
+function parseFaq(value: unknown): Array<{ vraag: string; antwoord: string }> {
+  let raw: unknown = value
+  if (typeof value === 'string') {
+    try {
+      raw = JSON.parse(value)
+    } catch {
+      raw = []
+    }
+  }
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((item) => {
+      const row = (item && typeof item === 'object' ? item : {}) as Record<
+        string,
+        unknown
+      >
+      return {
+        vraag: String(row.vraag ?? '').trim(),
+        antwoord: String(row.antwoord ?? '').trim(),
+      }
+    })
+    .filter((item) => item.vraag && item.antwoord)
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Method not allowed' })
@@ -50,12 +79,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const sql = neon(databaseUrl)
+    try {
+      await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_title TEXT`
+      await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_description TEXT`
+      await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_h1 TEXT`
+      await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_body TEXT`
+      await sql`ALTER TABLE producten ADD COLUMN IF NOT EXISTS seo_faq JSONB NOT NULL DEFAULT '[]'::jsonb`
+    } catch (err) {
+      console.error('[api/producten] seo cols', err)
+    }
     const montagetype =
       typeof req.query.montagetype === 'string' ? req.query.montagetype : null
 
     const rows = await sql`
       SELECT id, naam, afbeelding_url, montagetype, montagetypes, materiaal,
-             collectie, kleuren, kleur_ids
+             collectie, kleuren, kleur_ids,
+             seo_title, seo_description, seo_h1, seo_body, seo_faq
       FROM producten
       WHERE actief = true
       ORDER BY collectie ASC, naam ASC
@@ -155,6 +194,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           kleuren,
           beslagVolgtDeurkleur: Boolean(def?.beslagVolgtDeurkleur),
           beslagKleurIds: def?.beslagKleurIds ?? [],
+          seoTitle: row.seo_title ?? '',
+          seoDescription: row.seo_description ?? '',
+          seoH1: row.seo_h1 ?? '',
+          seoBody: row.seo_body ?? '',
+          seoFaq: parseFaq(row.seo_faq),
         }
       })
       .filter((p) =>

@@ -14,6 +14,11 @@ export interface KleurOptie {
   staaltjeUrl?: string | null
 }
 
+export type SeoFaqItem = {
+  vraag: string
+  antwoord: string
+}
+
 export interface Product {
   id: string
   naam: string
@@ -38,6 +43,12 @@ export interface Product {
    * Leeg/undefined = alle standaardkleuren.
    */
   beslagKleurIds?: string[]
+  /** SEO (optioneel; leeg = defaults op basis van naam/collectie). */
+  seoTitle?: string
+  seoDescription?: string
+  seoH1?: string
+  seoBody?: string
+  seoFaq?: SeoFaqItem[]
 }
 
 export type DeurGroep = 'binnen' | 'buiten'

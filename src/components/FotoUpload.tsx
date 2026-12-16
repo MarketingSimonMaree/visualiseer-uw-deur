@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { ImageLoadError, loadKamerFoto } from '../lib/imageLoader'
 import type { SituatieTekst } from '../lib/adminApi'
 import type { KamerFoto, Product } from '../types/product'
+import { SeoAccordion } from './SeoAccordion'
+import { resolveProductSeo } from '../lib/seo'
 
 /** Voorbeeldfoto van simonmaree.nl — hoe de klant moet fotograferen. */
 const VOORBEELD_FOTO_URL =
@@ -238,6 +240,19 @@ export function FotoUpload({
           </div>
         </div>
       </div>
+
+      {preselectedProduct ? (
+        <SeoAccordion
+          h1={resolveProductSeo(preselectedProduct).h1}
+          body={
+            resolveProductSeo(preselectedProduct).body ||
+            `Visualiseer de ${preselectedProduct.naam} in uw eigen deuropening. Kies kleur en montage en bekijk direct hoe dit model past — Deurenspecialist Simon Maree.`
+          }
+          faq={preselectedProduct.seoFaq}
+        />
+      ) : (
+        <SeoAccordion accordion={teksten.seoAccordion} />
+      )}
     </section>
   )
 }
