@@ -158,6 +158,47 @@ export async function patchAdminProductApi(
   return data.product
 }
 
+export type SitemapSyncResult = {
+  ok: boolean
+  mode?: 'sitemap' | 'scrape'
+  scanned?: number
+  candidates?: number
+  added?: number
+  skippedExisting?: number
+  errors?: number
+  addedProducts?: Array<{ id: string; naam: string; paginaUrl: string }>
+  status?: 'added' | 'exists'
+  message?: string
+  product?: AdminProduct
+  scraped?: {
+    naam: string
+    afbeeldingUrl: string
+    paginaUrl: string
+    collectie: string
+    montagetype: string
+    materiaal: string
+  }
+  error?: string
+}
+
+/** Handmatige sitemap-sync: nieuwe producten als concept. */
+export async function syncProductSitemapApi(): Promise<SitemapSyncResult> {
+  return adminFetch<SitemapSyncResult>('/api/admin-product-import', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'sitemap' }),
+  })
+}
+
+/** Eén productpagina scrapen en als concept toevoegen. */
+export async function scrapeProductUrlApi(
+  url: string,
+): Promise<SitemapSyncResult> {
+  return adminFetch<SitemapSyncResult>('/api/admin-product-import', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'scrape', url }),
+  })
+}
+
 export async function changeAdminPasswordApi(
   currentPassword: string,
   newPassword: string,

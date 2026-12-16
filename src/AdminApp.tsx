@@ -21,6 +21,8 @@ import {
   saveAdminKleur,
   saveAdminMontagetype,
   saveAdminProduct,
+  scrapeProductUrlApi,
+  syncProductSitemapApi,
   AdminApiError,
   type AdminBeslag,
   type AdminKleur,
@@ -124,7 +126,11 @@ export default function AdminApp() {
   const [applyCollectieToProducts, setApplyCollectieToProducts] = useState(false)
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<'alle' | 'actief' | 'uit'>('alle')
+  const [filter, setFilter] = useState<'alle' | 'actief' | 'uit' | 'concept'>('alle')
+  const [sitemapSyncing, setSitemapSyncing] = useState(false)
+  const [scrapeSyncing, setScrapeSyncing] = useState(false)
+  const [sitemapMsg, setSitemapMsg] = useState('')
+  const [scrapeUrl, setScrapeUrl] = useState('')
 
   const [editing, setEditing] = useState<ProductInput | null>(null)
   const [isNew, setIsNew] = useState(false)
@@ -234,8 +240,12 @@ export default function AdminApp() {
   const zichtbaar = useMemo(() => {
     const q = query.trim().toLowerCase()
     return producten.filter((p) => {
+      const isConcept =
+        !p.actief &&
+        String(p.agentExtra || '').includes('[sitemap-concept]')
       if (filter === 'actief' && !p.actief) return false
-      if (filter === 'uit' && p.actief) return false
+      if (filter === 'uit' && (p.actief || isConcept)) return false
+      if (filter === 'concept' && !isConcept) return false
       if (!q) return true
       return (
         p.naam.toLowerCase().includes(q) ||
@@ -244,6 +254,66 @@ export default function AdminApp() {
       )
     })
   }, [producten, query, filter])
+
+  const conceptCount = useMemo(
+    () =>
+      producten.filter(
+        (p) =>
+          !p.actief &&
+          String(p.agentExtra || '').includes('[sitemap-concept]'),
+      ).length,
+    [producten],
+  )
+
+  async function runSitemapSync() {
+    setSitemapSyncing(true)
+    setSitemapMsg('')
+    try {
+      const result = await syncProductSitemapApi()
+      setSitemapMsg(
+        `Sitemap-crawl: ${result.added ?? 0} nieuw als concept · ${result.skippedExisting ?? 0} bestonden al · ${result.candidates ?? 0} product-URL’s`,
+      )
+      await loadAll()
+      if ((result.added ?? 0) > 0) setFilter('concept')
+    } catch (err) {
+      setSitemapMsg(
+        err instanceof Error ? err.message : 'Sitemap-crawl mislukt',
+      )
+    } finally {
+      setSitemapSyncing(false)
+    }
+  }
+
+  async function runUrlScrape(event?: FormEvent) {
+    event?.preventDefault()
+    const url = scrapeUrl.trim()
+    if (!url || scrapeSyncing) return
+    setScrapeSyncing(true)
+    setSitemapMsg('')
+    try {
+      const result = await scrapeProductUrlApi(url)
+      setSitemapMsg(
+        result.message ||
+          (result.status === 'exists'
+            ? 'Product bestond al.'
+            : 'Productpagina gescrapet als concept.'),
+      )
+      await loadAll()
+      if (result.product) {
+        setFilter(result.status === 'added' ? 'concept' : 'alle')
+        setQuery(result.product.id)
+        if (result.status === 'added') {
+          startEdit(result.product)
+          setIsNew(false)
+        }
+      }
+      setScrapeUrl('')
+    } catch (err) {
+      setSitemapMsg(err instanceof Error ? err.message : 'Scrapen mislukt')
+    } finally {
+      setScrapeSyncing(false)
+    }
+  }
 
   const kleurCategorieen = useMemo(() => {
     const set = new Set<string>(['ral', 'hout'])
@@ -513,7 +583,9 @@ export default function AdminApp() {
                   <span className="gold">Producten</span>
                 </h1>
                 <p className="mt-1 text-[var(--colorDarkGray)]">
-                  {producten.length} producten · meerdere montagetypes mogelijk
+                  {producten.length} producten
+                  {conceptCount > 0 ? ` · ${conceptCount} concept` : ''}
+                  {' · '}wekelijks sitemap-crawl (ma)
                 </p>
               </div>
               <button
@@ -528,6 +600,51 @@ export default function AdminApp() {
               </button>
             </div>
 
+            <div className="mt-6 rounded-[var(--borderRadiusLarge)] border border-[var(--colorBorder)] bg-white p-4">
+              <h2 className="text-base font-semibold">Product importeren</h2>
+              <p className="mt-1 text-sm text-[var(--colorDarkGray)]">
+                Crawl de sitemap of plak één productpagina-URL. Nieuwe items
+                komen binnen als concept (niet zichtbaar voor klanten).
+              </p>
+              <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end">
+                <button
+                  type="button"
+                  className="rounded-full border border-[var(--colorBorder)] px-4 py-2 text-sm"
+                  disabled={sitemapSyncing || scrapeSyncing}
+                  onClick={() => void runSitemapSync()}
+                >
+                  {sitemapSyncing ? 'Sitemap crawlt…' : 'Sitemap nu crawlen'}
+                </button>
+                <form
+                  className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-end"
+                  onSubmit={(e) => void runUrlScrape(e)}
+                >
+                  <label className="min-w-0 flex-1 text-sm">
+                    Productpagina-URL
+                    <input
+                      type="url"
+                      value={scrapeUrl}
+                      onChange={(e) => setScrapeUrl(e.target.value)}
+                      placeholder="https://www.simonmaree.nl/producten/…"
+                      className="mt-1 w-full rounded-[var(--inputBorderRadius)] border-2 border-[var(--inputBorderColor)] px-3 py-2"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="rounded-full border border-[var(--colorPrimary)] px-4 py-2 text-sm font-medium text-[var(--colorPrimary)]"
+                    disabled={scrapeSyncing || sitemapSyncing || !scrapeUrl.trim()}
+                  >
+                    {scrapeSyncing ? 'Scrapen…' : 'URL scrapen → concept'}
+                  </button>
+                </form>
+              </div>
+              {sitemapMsg ? (
+                <p className="mt-3 text-sm text-[var(--colorDarkGray)]">
+                  {sitemapMsg}
+                </p>
+              ) : null}
+            </div>
+
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <input
                 type="search"
@@ -536,11 +653,12 @@ export default function AdminApp() {
                 placeholder="Zoek op naam, id of collectie"
                 className="w-full max-w-md rounded-[var(--inputBorderRadius)] border-2 border-[var(--inputBorderColor)] px-4 py-3"
               />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {(
                   [
                     ['alle', 'Alle'],
                     ['actief', 'Actief'],
+                    ['concept', `Concept${conceptCount ? ` (${conceptCount})` : ''}`],
                     ['uit', 'Uitgeschakeld'],
                   ] as const
                 ).map(([value, label]) => (
@@ -574,7 +692,19 @@ export default function AdminApp() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold leading-snug">{p.naam}</p>
+                    <p className="font-semibold leading-snug">
+                      {p.naam}
+                      {!p.actief &&
+                      String(p.agentExtra || '').includes('[sitemap-concept]') ? (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                          concept
+                        </span>
+                      ) : !p.actief ? (
+                        <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                          uit
+                        </span>
+                      ) : null}
+                    </p>
                     <p className="text-sm text-[var(--colorDarkGray)]">
                       {(p.montagetypes ?? [p.montagetype]).join(', ')} ·{' '}
                       {p.collectie}

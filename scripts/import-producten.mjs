@@ -1,6 +1,9 @@
 /**
- * Haalt product-sitemap op, filtert echte producten (diepte 4 + SKD-uitzondering),
- * schrijft naar Neon.
+ * Eenmalige / handmatige full upsert van de product-sitemap (zet actief=true).
+ *
+ * Voor wekelijkse sync van ALLEEN nieuwe producten als concept (actief=false):
+ * gebruik /api/cron-product-sitemap (Vercel cron ma 05:00 UTC) of in beheer
+ * “Sitemap nu syncen”.
  *
  * Usage: node --env-file=.env.local scripts/import-producten.mjs
  */

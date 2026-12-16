@@ -15,5 +15,11 @@
       "source": "/api/admin-password",
       "destination": "/api/admin-login?action=password"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron-product-sitemap",
+      "schedule": "0 5 * * 1"
+    }
   ]
 }
