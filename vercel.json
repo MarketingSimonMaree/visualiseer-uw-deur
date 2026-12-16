@@ -14,6 +14,14 @@
     {
       "source": "/api/admin-password",
       "destination": "/api/admin-login?action=password"
+    },
+    {
+      "source": "/api/cron-product-sitemap",
+      "destination": "/api/admin-producten?action=sitemap"
+    },
+    {
+      "source": "/api/admin-product-import",
+      "destination": "/api/admin-producten"
     }
   ],
   "crons": [

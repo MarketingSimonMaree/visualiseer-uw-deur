@@ -183,7 +183,7 @@ export type SitemapSyncResult = {
 
 /** Handmatige sitemap-sync: nieuwe producten als concept. */
 export async function syncProductSitemapApi(): Promise<SitemapSyncResult> {
-  return adminFetch<SitemapSyncResult>('/api/admin-product-import', {
+  return adminFetch<SitemapSyncResult>('/api/admin-producten', {
     method: 'POST',
     body: JSON.stringify({ action: 'sitemap' }),
   })
@@ -193,7 +193,7 @@ export async function syncProductSitemapApi(): Promise<SitemapSyncResult> {
 export async function scrapeProductUrlApi(
   url: string,
 ): Promise<SitemapSyncResult> {
-  return adminFetch<SitemapSyncResult>('/api/admin-product-import', {
+  return adminFetch<SitemapSyncResult>('/api/admin-producten', {
     method: 'POST',
     body: JSON.stringify({ action: 'scrape', url }),
   })
