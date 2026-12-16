@@ -277,9 +277,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const resource = resourceOf(req)
   const databaseUrl = process.env.DATABASE_URL?.trim()
 
-  // robots.txt (publiek)
+  // robots.txt (publiek) — HEAD toestaan (Google checkt soms eerst zo)
   if (resource === 'robots') {
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.status(405).json({ error: 'Method not allowed' })
       return
     }
@@ -291,13 +291,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ].join('\n')
     res.setHeader('Content-Type', 'text/plain; charset=utf-8')
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+    if (req.method === 'HEAD') {
+      res.status(200).end()
+      return
+    }
     res.status(200).send(body)
     return
   }
 
   // sitemap.xml (publiek) — canonical blijft ?product=
   if (resource === 'sitemap') {
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.status(405).json({ error: 'Method not allowed' })
       return
     }
@@ -337,6 +341,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ].join('\n')
     res.setHeader('Content-Type', 'application/xml; charset=utf-8')
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600')
+    if (req.method === 'HEAD') {
+      res.status(200).end()
+      return
+    }
     res.status(200).send(xml)
     return
   }
