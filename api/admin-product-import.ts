@@ -334,7 +334,10 @@ async function scrapeProductUrl(pageUrl: string): Promise<Candidate> {
         html.match(/<h1[^>]*>\s*([^<]+)/i)?.[1] ||
         '',
     ) ||
-    titleFromSlug(pathSegments(canonical)?.at(-1) || 'product')
+    titleFromSlug((() => {
+      const segs = pathSegments(canonical)
+      return segs && segs.length > 0 ? segs[segs.length - 1]! : 'product'
+    })())
   const image =
     metaContent(html, 'og:image') ||
     html.match(
